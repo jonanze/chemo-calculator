@@ -51,20 +51,38 @@
           </div>
           <ul class="wide ref-doses" id="ref-doses" hidden></ul>
           <div class="wide rhythm">
-            <label>Cycle length
-              <span class="suffix"><input type="number" id="cycleDays" min="1" inputmode="numeric"><span>days</span></span>
-            </label>
+            <div class="unit-row">
+              <label for="cycleDays">Cycle length</label>
+              <div class="unit-input">
+                <input type="number" id="cycleDays" min="1" inputmode="numeric">
+                <div class="unit-seg" id="cycle-unit" role="group" aria-label="Cycle length unit">
+                  <button type="button" data-unit="d" aria-pressed="true">d</button>
+                  <button type="button" data-unit="w" aria-pressed="false">w</button>
+                </div>
+              </div>
+            </div>
             <label>Treatment days
               <input type="text" id="days">
             </label>
-            <label>TCU every
+            <div class="check-row" id="tcu-every-field">
+              <div class="field-head">
+                <input type="checkbox" id="tcu-on" checked aria-label="Include clinic reviews">
+                <label for="every">TCU every</label>
+              </div>
               <span class="suffix wide-suffix"><input type="number" id="every" min="1" inputmode="numeric"><span>cycles</span></span>
+            </div>
+            <label id="doses-field" hidden>Doses
+              <span class="suffix wide-suffix"><input type="number" id="doses" min="1" max="24" inputmode="numeric"><span>doses</span></span>
             </label>
           </div>
-          <label class="lab-tests">TCU labs
+          <div class="check-row lab-tests" id="tcu-labs-field">
+            <div class="field-head">
+              <input type="checkbox" id="tcu-labs-on" checked aria-label="Labs at TCU">
+              <label for="labTests">TCU labs</label>
+            </div>
             <input type="text" id="labTests" spellcheck="false">
-          </label>
-          <div class="dose-labs" id="dose-labs-field" hidden>
+          </div>
+          <div class="check-row dose-labs" id="dose-labs-field" hidden>
             <div class="field-head">
               <input type="checkbox" id="dose-labs-on" checked aria-label="Labs before doses">
               <label for="midLabTests">Pre-dose labs</label>
@@ -186,6 +204,11 @@
     <section class="out" id="schedule-view" data-view="schedule">
       <div class="thead"><span aria-hidden="true"></span><span aria-hidden="true">Date</span><span aria-hidden="true">Schedule</span>
         <div class="actions">
+          <div class="stepper" id="horizon" hidden>
+            <button type="button" id="horizon-less" aria-label="Fewer">−</button>
+            <span id="horizon-label"></span>
+            <button type="button" id="horizon-more" aria-label="More">+</button>
+          </div>
           <button id="copy" type="button" class="primary" hidden>
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></svg>
             <span>Copy</span>

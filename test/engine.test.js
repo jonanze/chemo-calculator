@@ -716,3 +716,67 @@ test('TCU before treatment is a setting', () => {
   const res1 = plan(input, S(), SG_HOLIDAYS);
   assert.equal(fromDay(find(res1, 'review', 2).date), '2026-10-27'); // Tue
 });
+
+test('N sequential doses then 1 final TCU without labs (3-weekly Phesgo)', () => {
+  const phesgo = { name: 'Phesgo', cycleDays: 21, days: [1] };
+  const input = { regimen: phesgo, chemo: '2026-12-01', every: 4, visits: 1, tcuLabs: false, labsAt: 'tcu' };
+  const res = plan(input, S({ visits: 2 }), SG_HOLIDAYS);
+  assert.equal(res.error, null);
+  assert.equal(res.events.filter((e) => e.kind === 'chemo').length, 5);
+  assert.equal(res.events.filter((e) => e.kind === 'review').length, 1);
+  assert.equal(res.events.filter((e) => e.kind === 'labs').length, 0);
+  const text = toText(res, input, S());
+  assert.deepEqual(text.split('\n'), [
+    'Phesgo q21d',
+    '■ Tue 1/12/26',
+    '■ Tue 22/12/26',
+    '■ Tue 12/1/27',
+    '■ Tue 2/2/27',
+    '',
+    '□ Mon 22/2/27 TCU',
+    '■ Tue 23/2/27',
+  ]);
+  // Toggling labs back on for that TCU adds labs only to the TCU, not between doses
+  const withLab = plan({ ...input, labTests: 'FBC', tcuOpts: { 4: { labs: true } } }, S(), SG_HOLIDAYS);
+  assert.equal(withLab.events.filter((e) => e.kind === 'labs').length, 0);
+  assert.ok(toText(withLab, { ...input, labTests: 'FBC' }, S()).includes('□ Mon 22/2/27 TCU with FBC on arrival'));
+});
+
+test('dose-only sequential scheduling with no TCUs (monthly OFS and 3-monthly ADT)', () => {
+  const ofs = { name: 'Monthly OFS', cycleDays: 28, days: [1] };
+  const input = { regimen: ofs, chemo: '2026-12-01', every: 0, doses: 4, tcuLabs: false, labsAt: 'tcu' };
+  const res = plan(input, S(), SG_HOLIDAYS);
+  assert.equal(res.error, null);
+  assert.equal(res.events.filter((e) => e.kind === 'review').length, 0);
+  assert.equal(res.events.filter((e) => e.kind === 'labs').length, 0);
+  assert.deepEqual(toText(res, input, S()).split('\n'), [
+    'Monthly OFS q28d',
+    '■ Tue 1/12/26',
+    '■ Tue 29/12/26',
+    '■ Tue 26/1/27',
+    '■ Tue 23/2/27',
+  ]);
+  // Editing a dose date re-anchors later doses
+  const edited = plan(input, S(), SG_HOLIDAYS, {}, { 'chemo:1:1': '2026-12-30' });
+  assert.deepEqual(edited.events.map((e) => fromDay(e.date)), ['2026-12-01', '2026-12-30', '2027-01-27', '2027-02-24']);
+
+  // 3-monthly ADT (q84d) with optional pre-dose labs on doses 2+
+  const adt = { name: '3-monthly ADT', cycleDays: 84, days: [1] };
+  const adtIn = { regimen: adt, chemo: '2026-11-30', every: 0, doses: 3, tcuLabs: false, labsAt: 'dose', midLabTests: 'PSA' };
+  const adtRes = plan(adtIn, S(), SG_HOLIDAYS);
+  assert.equal(adtRes.events.filter((e) => e.kind === 'review').length, 0);
+  assert.equal(adtRes.events.filter((e) => e.kind === 'labs').length, 2); // doses 2 and 3 only
+  const adtText = toText(adtRes, adtIn, S());
+  assert.match(adtText, /■ Mon 30\/11\/26\n/);
+  assert.match(adtText, /・ Fri 19\/2\/27 Technical visit for PSA\n/);
+  // Dose 3 falls on Mon 17/5/27 (Hari Raya Haji) -> moves to Tue 18/5/27
+  assert.match(adtText, /■ Tue 18\/5\/27 《moved due to PH on Mon 17\/5\/27》/);
+});
+
+test('multi-day regimen with no cycle number shows just the day (D1, D8) without Chemo', () => {
+  const input = { regimen: R.gemcis, chemo: '2026-10-14', every: 1, visits: 1 };
+  const text = toText(plan(input, S(), SG_HOLIDAYS), input, S());
+  assert.doesNotMatch(text, /\bChemo\b/);
+  assert.ok(text.split('\n').includes('■ Wed 14/10/26 D1'));
+  assert.ok(text.split('\n').includes('■ Wed 21/10/26 D8'));
+});

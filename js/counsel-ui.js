@@ -1,4 +1,4 @@
-import { REGIMENS } from './regimens.js';
+import { ALL_REGIMENS } from './presets.js';
 import { DRUGS, INTENT, SETTING_INTENT, CURATIVE_TUMOURS } from './counsel-data.js';
 import { build, toText, tierPieces, scheduleText, noteName, cap, OFF_BY_DEFAULT } from './counsel.js';
 import { copyText, flash } from './clip.js';
@@ -150,10 +150,15 @@ function render() {
   words();
 }
 
+const NON_CYTOTOXIC = new Set(['GnRH agonist', 'GnRH antagonist', 'Oestrogen receptor degrader', 'Anti-RANKL antibody', 'Bisphosphonate']);
+
 function pick(r) {
   drugs = [...new Set(r.drugs)].filter((k) => DRUGS[k]);
   schedule = scheduleText(r);
   off = new Set(OFF_BY_DEFAULT);
+  if (drugs.length && drugs.every((k) => NON_CYTOTOXIC.has(DRUGS[k].cls))) {
+    for (const id of ['trd', 'hbv', 'fever']) off.add(id);
+  }
   extra = { common: [], serious: [], rare: [] };
   cycle = {};
   $('#cn-rt').checked = r.setting === 'chemoradiation';
@@ -169,7 +174,7 @@ const list = $('#cn-list');
 let matches = [];
 let active = -1;
 function openList() {
-  matches = searchRegimens(box.value, REGIMENS);
+  matches = searchRegimens(box.value, ALL_REGIMENS);
   active = -1;
   if (!matches.length) return closeList();
   list.replaceChildren(...matches.map((r, i) => {
@@ -240,8 +245,15 @@ $('#cn-clear').addEventListener('click', () => {
 // Opening Counsel with a regimen already picked on Schedule carries it across
 document.querySelector('[data-tab="counsel"]').addEventListener('click', () => {
   if (drugs.length) return;
-  const r = REGIMENS.find((x) => x.name === $('#name')?.value);
+  const r = ALL_REGIMENS.find((x) => x.name === $('#name')?.value);
   if (r) choose(r);
+});
+
+document.addEventListener('keydown', (ev) => {
+  if ($('#counsel-view').hidden || !(ev.ctrlKey || ev.metaKey) || ev.key !== 'Enter') return;
+  if (!parts.length) return;
+  ev.preventDefault();
+  $('#cn-copy').click();
 });
 
 render();

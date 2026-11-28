@@ -12,8 +12,9 @@ function indexOf(r) {
   if (!x) {
     x = {
       name: tokens(r.name),
+      alias: tokens((r.aliases || []).join(' ')),
       tag: tokens([r.tumour, r.setting].join(' ')),
-      all: tokens([r.name, r.tumour, r.setting, ...(r.drugs || [])].join(' ')),
+      all: tokens([r.name, r.tumour, r.setting, ...(r.drugs || []), ...(r.aliases || [])].join(' ')),
     };
     index.set(r, x);
   }
@@ -21,7 +22,7 @@ function indexOf(r) {
 }
 
 // Every word typed must match. Names that start with the query rank first, then names
-// matching every word, then tumour or setting matches, then the rest (drugs).
+// or aliases matching every word, then tumour or setting matches, then the rest (drugs).
 export function searchRegimens(query, list, limit = 40) {
   const q = norm(query.trim());
   if (q.length < 2) return [];
@@ -35,7 +36,8 @@ export function searchRegimens(query, list, limit = 40) {
     let score = 3;
     if (n.startsWith(q) || n.startsWith(`m${q}`)) score = 0;
     else if (words.every((w) => hit(x.name, w))) score = 1;
-    else if (words.some((w) => hit(x.name, w))) score = 2;
+    else if (words.every((w) => hit(x.name, w) || hit(x.alias, w))) score = 1.5;
+    else if (words.some((w) => hit(x.name, w) || hit(x.alias, w))) score = 2;
     if (score === 3 && !words.some((w) => hit(x.tag, w))) score = 4;
     hits.push({ r, score });
   }

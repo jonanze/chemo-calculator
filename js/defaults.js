@@ -1,5 +1,10 @@
 // Weekdays: 0 = Sun … 6 = Sat
-export const DEFAULT_ENTRY = { name: '', cycleDays: 21, days: 'D1', every: 1, labTests: '', midLabTests: '', labsAt: 'dose', ref: null };
+export const DEFAULT_ENTRY = {
+  name: '', cycleDays: 21, cycleUnit: 'd', days: 'D1',
+  tcu: true, every: 1, doses: 4, visits: null,
+  tcuLabs: true, labTests: '', midLabTests: '', labsAt: 'dose',
+  ref: null,
+};
 
 export const DEFAULT_SETTINGS = {
   clinicDays: [1, 2, 3, 4, 5],

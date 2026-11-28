@@ -1,0 +1,185 @@
+import { REGIMENS } from './regimens.js';
+
+// Additional maintenance/injection regimens not in the generated regimens.js list,
+// plus clinical aliases and sensible scheduling defaults (TCU cadence, visits/doses, labs).
+const EXTRA_REGIMENS = [
+  {
+    key: 'breast-phesgo-maintenance',
+    name: 'Phesgo',
+    tumour: 'Breast',
+    setting: 'maintenance',
+    cycleDays: 21,
+    days: 'D1',
+    drugs: ['pertuzumab', 'trastuzumab'],
+    doses: [
+      ['pertuzumab', 600, 'mg', 'SC', '1', 'Phesgo; C1 loading 1200 mg'],
+      ['trastuzumab', 600, 'mg', 'SC', '1', 'Phesgo; fixed dose'],
+    ],
+    aliases: ['phesgo', 'pertuzumab', 'trastuzumab', 'sc', '3-weekly', 'q3w', 'her2'],
+    preset: { tcu: true, every: 4, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'breast-pertuzumab-trastuzumab-iv-maintenance',
+    name: 'Pertuzumab + trastuzumab (maintenance)',
+    tumour: 'Breast',
+    setting: 'maintenance',
+    cycleDays: 21,
+    days: 'D1',
+    drugs: ['pertuzumab', 'trastuzumab'],
+    doses: [
+      ['pertuzumab', 420, 'mg', 'IV', '1', 'C1 loading 840 mg'],
+      ['trastuzumab', 6, 'mg/kg', 'IV', '1', 'C1 loading 8 mg/kg'],
+    ],
+    aliases: ['perjeta', 'herceptin', 'hp', 'ph', '3-weekly', 'q3w'],
+    preset: { tcu: true, every: 4, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'breast-ofs-monthly',
+    name: 'Monthly OFS',
+    tumour: 'Breast',
+    setting: 'adjuvant',
+    cycleDays: 28,
+    days: 'D1',
+    drugs: ['goserelin'],
+    doses: [
+      ['goserelin', 3.6, 'mg', 'SC', '1', 'or leuprorelin 3.75 mg SC / triptorelin 3.75 mg IM'],
+    ],
+    aliases: ['ofs', 'ovarian', 'suppression', 'monthly', '4-weekly', 'q4w', 'zoladex', 'lucrin', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 6, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'breast-goserelin-3-6-mg-monthly-ofs',
+    name: 'Goserelin 3.6 mg (monthly OFS)',
+    tumour: 'Breast',
+    setting: 'adjuvant',
+    cycleDays: 28,
+    days: 'D1',
+    drugs: ['goserelin'],
+    doses: [['goserelin', 3.6, 'mg', 'SC', '1']],
+    aliases: ['ofs', 'zoladex', 'monthly', '4-weekly', 'q4w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 6, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'breast-leuprorelin-3-75-mg-monthly-ofs',
+    name: 'Leuprorelin 3.75 mg (monthly OFS)',
+    tumour: 'Breast',
+    setting: 'adjuvant',
+    cycleDays: 28,
+    days: 'D1',
+    drugs: ['leuprorelin'],
+    doses: [['leuprorelin', 3.75, 'mg', 'SC', '1']],
+    aliases: ['ofs', 'lucrin', 'monthly', '4-weekly', 'q4w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 6, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'breast-triptorelin-3-75-mg-monthly-ofs',
+    name: 'Triptorelin 3.75 mg (monthly OFS)',
+    tumour: 'Breast',
+    setting: 'adjuvant',
+    cycleDays: 28,
+    days: 'D1',
+    drugs: ['triptorelin'],
+    doses: [['triptorelin', 3.75, 'mg', 'IM', '1']],
+    aliases: ['ofs', 'decapeptyl', 'diphereline', 'monthly', '4-weekly', 'q4w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 6, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'prostate-adt-3-monthly',
+    name: '3-monthly ADT',
+    tumour: 'Prostate',
+    setting: 'metastatic',
+    cycleDays: 84,
+    days: 'D1',
+    drugs: ['goserelin'],
+    doses: [
+      ['goserelin', 10.8, 'mg', 'SC', '1', 'or leuprorelin 22.5 mg SC / triptorelin 11.25 mg IM'],
+    ],
+    aliases: ['adt', '3-monthly', '12-weekly', 'q12w', 'zoladex', 'lucrin', 'decapeptyl', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 2, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'breast-prostate-leuprorelin-11-25-mg-3-monthly',
+    name: 'Leuprorelin 11.25 mg (3-monthly OFS/ADT)',
+    tumour: 'Breast / Prostate',
+    setting: 'adjuvant',
+    cycleDays: 84,
+    days: 'D1',
+    drugs: ['leuprorelin'],
+    doses: [['leuprorelin', 11.25, 'mg', 'SC', '1']],
+    aliases: ['ofs', 'adt', 'lucrin', '3-monthly', '12-weekly', 'q12w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 2, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'prostate-triptorelin-11-25-mg-3-monthly',
+    name: 'Triptorelin 11.25 mg (3-monthly ADT)',
+    tumour: 'Prostate',
+    setting: 'metastatic',
+    cycleDays: 84,
+    days: 'D1',
+    drugs: ['triptorelin'],
+    doses: [['triptorelin', 11.25, 'mg', 'IM', '1']],
+    aliases: ['adt', 'ofs', 'decapeptyl', 'diphereline', '3-monthly', '12-weekly', 'q12w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 2, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  {
+    key: 'prostate-leuprorelin-45-mg-6-monthly',
+    name: 'Leuprorelin 45 mg (6-monthly ADT)',
+    tumour: 'Prostate',
+    setting: 'metastatic',
+    cycleDays: 168,
+    days: 'D1',
+    drugs: ['leuprorelin'],
+    doses: [['leuprorelin', 45, 'mg', 'SC', '1']],
+    aliases: ['adt', 'lucrin', '6-monthly', '24-weekly', 'q24w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 1, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+];
+
+// Enrich selected entries from generated REGIMENS with search aliases and injection presets
+const META = {
+  'breast-trastuzumab-sc-adjuvant': {
+    aliases: ['herceptin', 'sc', '3-weekly', 'q3w'],
+    preset: { tcu: true, every: 4, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  'breast-trastuzumab-3-weekly-early-adjuvant': {
+    aliases: ['herceptin', 'q3w'],
+    preset: { tcu: true, every: 4, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  'breast-trastuzumab-3-weekly-metastatic-maintenance-maintenance': {
+    aliases: ['herceptin', 'q3w'],
+    preset: { tcu: true, every: 4, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  'breast-fulvestrant-metastatic': {
+    aliases: ['faslodex', 'q4w'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  'breast-denosumab-metastatic-bone-other': {
+    aliases: ['xgeva', 'q4w'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 4, tcuLabs: true, labsAt: 'tcu' },
+  },
+  'breast-zoledronic-acid-metastatic-bone-other': {
+    aliases: ['zometa', 'q4w'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 4, tcuLabs: true, labsAt: 'tcu' },
+  },
+  'breast-zoledronic-acid-adjuvant-6-monthly-adjuvant': {
+    aliases: ['zometa', '6-monthly', 'q26w'],
+    preset: { tcu: true, every: 1, visits: 1, doses: 4, tcuLabs: true, labsAt: 'tcu' },
+  },
+  'prostate-goserelin-10-8-mg-3-monthly-metastatic': {
+    aliases: ['adt', 'ofs', 'zoladex', '3-monthly', '12-weekly', 'q12w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 2, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  'prostate-leuprorelin-22-5-mg-3-monthly-metastatic': {
+    aliases: ['adt', 'lucrin', '3-monthly', '12-weekly', 'q12w', 'lhrh', 'gnrh'],
+    preset: { tcu: true, every: 2, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+  'prostate-degarelix-metastatic': {
+    aliases: ['adt', 'firmagon', 'monthly', '4-weekly', 'q4w', 'gnrh'],
+    preset: { tcu: true, every: 3, visits: 1, doses: 4, tcuLabs: false, labsAt: 'tcu' },
+  },
+};
+
+export const ALL_REGIMENS = [
+  ...EXTRA_REGIMENS,
+  ...REGIMENS.map((r) => (META[r.key] ? { ...r, ...META[r.key] } : r)),
+];

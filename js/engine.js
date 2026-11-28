@@ -53,8 +53,8 @@ export function groupConsecutive(days) {
 // Longest gap from a clinic visit to its treatment, in days
 const MAX_TCU_GAP = 7;
 
-// TCU every N cycles, from the form or a saved entry
-const everyOf = (input) => Math.max(1, Math.floor(input.every) || 1);
+// TCU every N cycles (0 = no TCUs, sequential doses only), from the form or a saved entry
+const everyOf = (input) => (input.every === 0 ? 0 : Math.max(1, Math.floor(input.every) || 1));
 
 // k counts cycles from the one entered (k = 0).
 // choices: picked days for a TCU on a closed clinic day, keyed by k.
@@ -80,6 +80,7 @@ export function plan(input, settings, holidays, choices = {}, edits = {}) {
   if (offset > MAX_TCU_GAP) return { error: 'Treatment date is more than a week after clinic date', events: [] };
   // Labs at TCU only (e.g. Phesgo, TCU every 4 cycles): none before the other doses (Jonan, 16 Oct 2026)
   const tcuLabsOnly = input.labsAt === 'tcu';
+  const tcuLabsDefault = input.tcuLabs !== false;
 
   const ph = new Map(Object.entries(holidays.dates).map(([d, name]) => [toDay(d), name]));
   // A closed date shuts clinic, labs and the unit, or just one of them ('YYYY-MM-DD@chemo')
@@ -171,9 +172,12 @@ export function plan(input, settings, holidays, choices = {}, edits = {}) {
   };
 
   const every = everyOf(input);
+  const noTcu = every === 0;
   const cd = R.cycleDays;
   const multiDay = R.days.length > 1;
-  const lastK = every * S.visits;
+  const visits = Math.max(1, Math.floor(input.visits ?? S.visits) || 1);
+  const doses = Math.max(1, Math.floor(input.doses) || 4);
+  const lastK = noTcu ? doses - 1 : every * visits;
 
   const blocks = groupConsecutive(R.days);
   const allDays = new Set(input.inpDays || []);
@@ -184,7 +188,7 @@ export function plan(input, settings, holidays, choices = {}, edits = {}) {
   // authorises, up to the next visit. A technical visit is the investigations
   // themselves (labs and/or scan on that day) with no appointment, so it has
   // no separate scan date.
-  const optsFor = (k) => ({ labs: true, tech: false, tele: false, scan: false, ...(input.tcuOpts?.[k] || {}) });
+  const optsFor = (k) => ({ labs: tcuLabsDefault, tech: false, tele: false, scan: false, ...(input.tcuOpts?.[k] || {}) });
 
   // State carried from one cycle to the next:
   //   anchor, anchorK   the D1 that later cycles count from, and its k (an edited TCU or D1 re-anchors)
@@ -197,15 +201,16 @@ export function plan(input, settings, holidays, choices = {}, edits = {}) {
   let anchor = chemo0, anchorK = 0;
   let prevD1 = null, prevStart = null, prevStartDay = null, lastTreat = null;
   let current = optsFor(0);
+  let currentDoseLabs = noTcu ? !tcuLabsOnly : input.tcuOpts?.[0]?.labs === false ? false : !tcuLabsOnly;
 
   for (let k = 0; k <= lastK; k++) {
     let planned = S.knockOn === 'reanchor' && k > 0 ? prevD1 + cd : anchor + (k - anchorK) * cd;
     const cycle = input.cycle ? input.cycle + k : null;
-    const isReview = k % every === 0;
+    const isReview = !noTcu && k % every === 0;
     const tcuEdit = isReview && k > 0 ? edits[`tcu:${k}`] : undefined;
     const d1Edit = k > 0 ? edits[`chemo:${k}:${blocks[0][0]}`] : undefined;
     const scheduled = planned;
-    if (!firstShown) offset = scheduled - tcuAt(scheduled);
+    if (!firstShown && !noTcu) offset = scheduled - tcuAt(scheduled);
     // A TCU moved later (a PH reschedule or an edit) takes its chemo with it at the usual gap. Like a
     // chemo moved off a PH, later cycles keep the original schedule unless Settings says to count from
     // the moved date. A TCU moved earlier leaves its chemo where it was (Jonan, 5 Nov 2026).
@@ -286,6 +291,7 @@ export function plan(input, settings, holidays, choices = {}, edits = {}) {
         review.minDate = prevTreat + 1 - offset;
       }
       current = optsFor(k);
+      currentDoseLabs = input.tcuOpts?.[k]?.labs === false ? false : !tcuLabsOnly;
       review.tech = current.tech;
       review.tele = current.tele && !current.tech;
       review.scan = current.scan;
@@ -296,38 +302,39 @@ export function plan(input, settings, holidays, choices = {}, edits = {}) {
       if (!review.hidden) events.push(review);
     }
 
-    if (current.labs) {
-      for (const t of treatments) {
-        if (S.blockLabs === 'first' && !t.blockStart) continue;
-        if (tcuLabsOnly && (!review || t.day !== treatments[0].day)) continue;
-        // The entered treatment's own labs are taken at the clinic being prepared for
-        if (review?.hidden && t.day === treatments[0].day) continue;
-        if (t.day === treatments[0].day && review?.scanPrior && S.scanLabs === 'scan') {
+    for (const t of treatments) {
+      if (S.blockLabs === 'first' && !t.blockStart) continue;
+      const isTcuD1 = !!review && t.day === treatments[0].day;
+      // The entered treatment's own labs are taken at the clinic being prepared for
+      if (!firstShown && k === 0 && t.day === treatments[0].day) continue;
+      if (isTcuD1) {
+        if (!current.labs) continue;
+        if (review.scanPrior && S.scanLabs === 'scan') {
           review.labsAtScan = true;
           continue;
         }
         // Labs at the TCU serve its D1 only while fresh; a D1 further out gets its own labs,
         // unless labs are at TCU only
-        if (t.day === treatments[0].day && review && (S.preCycleLabs === 'review' || review.tech || tcuLabsOnly)
+        if ((S.preCycleLabs === 'review' || review.tech || tcuLabsOnly)
             && (tcuLabsOnly || t.date - review.date <= (S.tcuLabsDays ?? 7))
             && (review.pending || (labOK(review.date) && review.date <= t.date))) {
           review.labs = true;
           continue;
         }
-        const L = computeLabs(t.date, t.inpatient);
-        // Each standalone labs row can be switched off or given its own tests
-        const labKey = `${k}:${t.day}`;
-        const lo = input.labOpts?.[labKey] || {};
-        // Labs before a later treatment day (D8, D15) are mid-cycle labs
-        const mid = t.day !== treatments[0].day;
-        // A TCU cycle's own D1 labs, moved off the TCU day, keep the TCU tests; every other labs
-        // row is a pre-dose check with the pre-dose tests
-        const tcuSet = !mid && !!review;
-        // A mid-cycle labs check can be turned into a clinic visit on the same day
-        const tcu = mid && !!lo.tcu;
-        const flags = tcu ? [...L.flags, ...closure(L.date, 'clinic', false)] : L.flags;
-        events.push({ kind: 'labs', date: L.date, flags, cycle, k, day: t.day, shown: t.shown, labKey, mid, tcuSet, tcu, off: !!lo.off, tests: lo.tests, inpatient: !!t.inpatient });
-      }
+      } else if (!currentDoseLabs) continue;
+      const L = computeLabs(t.date, t.inpatient);
+      // Each standalone labs row can be switched off or given its own tests
+      const labKey = `${k}:${t.day}`;
+      const lo = input.labOpts?.[labKey] || {};
+      // Labs before a later treatment day (D8, D15) are mid-cycle labs
+      const mid = t.day !== treatments[0].day;
+      // A TCU cycle's own D1 labs, moved off the TCU day, keep the TCU tests; every other labs
+      // row is a pre-dose check with the pre-dose tests
+      const tcuSet = !mid && !!review;
+      // A mid-cycle labs check can be turned into a clinic visit on the same day
+      const tcu = mid && !!lo.tcu;
+      const flags = tcu ? [...L.flags, ...closure(L.date, 'clinic', false)] : L.flags;
+      events.push({ kind: 'labs', date: L.date, flags, cycle, k, day: t.day, shown: t.shown, labKey, mid, tcuSet, tcu, off: !!lo.off, tests: lo.tests, inpatient: !!t.inpatient });
     }
     events.push(...treatments);
   }
@@ -380,7 +387,7 @@ function cycleDay(e, input, S) {
   const dot = S.dayLabel === 'dot' && c && groupConsecutive(R.days).every((b) => b.length === 1);
   if (dot) return { cycle: c, day: `${c}.${R.days.indexOf(e.day) + 1}`, tag: `.${R.days.indexOf(e.day) + 1}` };
   const d = `D${e.shown ?? e.day}`;
-  return { cycle: c, day: d, tag: ` ${d}` };
+  return { cycle: c, day: d, tag: c ? ` ${d}` : d };
 }
 
 export function label(e, result, input, S = {}) {
@@ -408,7 +415,7 @@ export function label(e, result, input, S = {}) {
       // A visit for labs alone is a technical visit; on the ward they are just labs
       return e.inpatient ? `${labs}${pre}` : `Technical visit for ${labs}${pre}`;
     }
-    default: return `${cd.cycle || 'Chemo'}${dayTag}`;
+    default: return `${cd.cycle}${dayTag}`;
   }
 }
 
@@ -446,11 +453,13 @@ function emrLines(result, input, S) {
     if (merged) flags.unshift(`moved due to PH on ${formatDay(ph.on, S.dateFormat)}`);
     if (e.pending) flags.push('reschedule');
     const visit = e.kind === 'review' || !!e.tcu;
+    const base = label(e, result, input, S);
+    const inpTag = inp.perLine && e.inpatient && e.blockStart ? (base ? ' (inpatient)' : '(inpatient)') : '';
     return {
       kind: visit ? 'review' : e.kind, gap: visit, date: formatDay(e.date, S.dateFormat),
       // □ a TCU, ■ chemo, ・ investigations alone (labs, or a technical visit)
       mark: e.kind === 'chemo' ? '■' : visit && !e.tech ? '□' : '・',
-      text: label(e, result, input, S) + (inp.perLine && e.inpatient && e.blockStart ? ' (inpatient)' : ''),
+      text: base + inpTag,
       flags,
     };
   });
@@ -461,7 +470,7 @@ function emrLines(result, input, S) {
 export function toText(result, input, S) {
   const { head, lines } = emrLines(result, input, S);
   const out = lines.flatMap((l) => {
-    const line = `${l.mark} ${l.date} ${l.text}${l.flags.length ? ` 《${l.flags.join(', ')}》` : ''}`;
+    const line = `${l.mark} ${l.date}${l.text ? ` ${l.text}` : ''}${l.flags.length ? ` 《${l.flags.join(', ')}》` : ''}`;
     return l.gap ? ['', line] : [line];
   });
   return [head, ...out].join('\n');

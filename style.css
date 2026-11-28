@@ -234,13 +234,14 @@ button.danger:hover { background: var(--danger-soft); border-color: transparent;
 .rhythm > *, .cycle-row > * { min-width: 0; }
 /* Labs at TCU and labs before doses side by side; with no doses between TCUs the TCU box takes the row */
 .lab-tests:has(+ [hidden]) { grid-column: 1 / -1; }
-.dose-labs { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.dose-labs .field-head { display: flex; align-items: center; gap: 6px; height: 16.5px; }
-.dose-labs .field-head label { font-size: 11px; font-weight: 550; color: var(--slate); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* A plain checkbox switches labs before doses on and off (Jonan, 16 Oct 2026) */
-.dose-labs input[type=checkbox] { width: 13px; height: 13px; margin: 0; padding: 0; flex: none; accent-color: var(--ink); cursor: pointer; }
+.check-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.check-row .field-head { display: flex; align-items: center; gap: 6px; height: 16.5px; }
+.check-row .field-head label { font-size: 11px; font-weight: 550; color: var(--slate); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+/* A plain checkbox switches TCU / labs rows on and off (Jonan, 16 Oct 2026) */
+.check-row input[type=checkbox] { width: 13px; height: 13px; margin: 0; padding: 0; flex: none; accent-color: var(--ink); cursor: pointer; }
 input:disabled { background: transparent; color: var(--muted); text-decoration: line-through; cursor: default; }
 input:disabled:hover { border-color: var(--hair); }
+.suffix:has(input:disabled) span { opacity: .55; }
 .fields > label, .rhythm > label, .cycle-row > label, fieldset legend, .combo > label {
   display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 550; color: var(--slate);
   text-transform: uppercase; letter-spacing: 0.04em;
@@ -563,7 +564,7 @@ input:hover, select:hover { border-color: var(--slate); }
 select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%235b6066' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E"); }
 .seg-track span, .seg-track button, .days label span { color: var(--ink); font-weight: 400; }
 .seg-track input:checked + span, .seg-track button[aria-pressed="true"], .days label input:checked + span { background: var(--band); font-weight: 700; }
-.dose-labs input[type=checkbox] { accent-color: var(--solid); }
+.check-row input[type=checkbox] { accent-color: var(--solid); }
 .regimen-list { padding: 0; }
 .regimen-list li { border-bottom: 1px solid var(--grid); }
 .regimen-list li:hover { background: var(--cell); }
@@ -571,22 +572,35 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .regimen-list .rn, .ref-doses b { font-weight: 700; }
 .ref-doses { margin: 0; padding: 6px 10px 6px 12px; border-left: 0; }
 
+/* Inline d / w unit toggle inside Cycle length */
+.unit-input { display: flex; align-items: center; min-width: 0; }
+.unit-input input { flex: 1 1 auto; min-width: 0; }
+.unit-seg { display: flex; flex: none; height: 22px; margin-right: 6px; border: 1px solid var(--hair); background: var(--paper); }
+.unit-seg button {
+  width: 24px; height: 100%; padding: 0; border: 0; background: transparent;
+  font-size: 11px; font-weight: 400; color: var(--slate);
+}
+.unit-seg button + button { border-left: 1px solid var(--grid); }
+.unit-seg button:hover { background: var(--cell); color: var(--ink); }
+.unit-seg button[aria-pressed="true"] { background: var(--band); color: var(--ink); font-weight: 700; }
+
 /* The form: one framed column of rows, a grey label cell on the left and the input filling the rest */
 :root { --label-w: 126px; }
 .fields, .rhythm, .cycle-row { display: block; }
 .rail .fields { border: 1px solid var(--hair); }
 .fields > *, .rhythm > *, .cycle-row > * { border-bottom: 1px solid var(--grid); }
-.fields > :last-child, .rhythm > :last-child, .cycle-row > :last-child { border-bottom: 0; }
-.fields > label, .rhythm > label, .cycle-row > label, .combo, .dose-labs, fieldset.seg {
+.fields > :last-child, .rhythm > :last-child, .cycle-row > :last-child,
+.fields > :has(+ [hidden]:last-child), .rhythm > :has(+ [hidden]:last-child) { border-bottom: 0; }
+.fields > label, .rhythm > label, .cycle-row > label, .combo, .check-row, .unit-row, fieldset.seg {
   background: linear-gradient(to right, var(--cell) var(--label-w), var(--grid) var(--label-w), var(--grid) calc(var(--label-w) + 1px), transparent calc(var(--label-w) + 1px));
 }
-.fields > label, .rhythm > label, .cycle-row > label, .combo, .dose-labs {
+.fields > label, .rhythm > label, .cycle-row > label, .combo, .check-row, .unit-row {
   display: grid; grid-template-columns: calc(var(--label-w) - 10px) minmax(0, 1fr); align-items: center; gap: 0; padding-left: 10px;
   font-size: 12px; font-weight: 700; color: var(--ink); text-transform: none; letter-spacing: 0;
 }
-.combo > label, .dose-labs .field-head label { font: inherit; color: inherit; text-transform: none; letter-spacing: 0; }
+.combo > label, .check-row .field-head label, .unit-row > label { font: inherit; color: inherit; text-transform: none; letter-spacing: 0; }
 .combo-pop { grid-column: 1 / -1; }
-.dose-labs .field-head { height: auto; }
+.check-row .field-head { height: auto; }
 .fields input, .fields select { height: 32px; padding-left: 12px; border: 0; background: transparent; }
 .fields input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 fieldset.seg { position: relative; padding-left: calc(var(--label-w) + 1px); }
@@ -600,6 +614,11 @@ fieldset.seg legend {
 .thead { background: var(--ground); border-bottom: 0; }
 .thead::before { content: ""; position: absolute; z-index: -1; inset: 18px 0 0; background: var(--cell); border: 1px solid var(--hair); }
 .thead > span:nth-child(2), .thead > span:nth-child(3) { font-size: 12px; font-weight: 700; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.stepper { display: inline-flex; align-items: center; height: 26px; border: 1px solid var(--hair); background: var(--paper); font-variant-numeric: tabular-nums; }
+.stepper button { width: 24px; height: 100%; padding: 0; border: 0; background: transparent; font-size: 13px; color: var(--ink); }
+.stepper button:hover:not(:disabled) { background: var(--cell); }
+.stepper button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+.stepper span { padding: 0 8px; border-left: 1px solid var(--grid); border-right: 1px solid var(--grid); font-size: 12px; color: var(--ink); line-height: 24px; white-space: nowrap; }
 #timeline { padding: 0; border: 1px solid var(--hair); border-top: 0; }
 #timeline li {
   border-bottom-color: var(--grid);
@@ -608,7 +627,7 @@ fieldset.seg legend {
 }
 #timeline li:has(+ li.review) { border-bottom-color: var(--hair); }
 #timeline li:last-child { border-bottom: 0; }
-#timeline li.review .what > span:first-child, #timeline li.chemo .what > span:first-child { font-weight: 700; }
+#timeline li.review .what > span:first-child:not(.chip), #timeline li.chemo .what > span:first-child:not(.chip) { font-weight: 700; }
 #timeline li.review::before { border-color: var(--ink); }
 #timeline li.labs::before { background: var(--slate); }
 #timeline .date .wd { width: 2.9em; }   /* BIZ UDPGothic's weekday names run wider */
@@ -616,6 +635,9 @@ fieldset.seg legend {
 #timeline .toggles button { background: transparent; box-shadow: inset 0 0 0 1px var(--grid); color: var(--slate); font-weight: 400; }
 #timeline .toggles button:hover { background: var(--cell); color: var(--ink); }
 #timeline .toggles button[aria-pressed="true"] { background: var(--band); box-shadow: inset 0 0 0 1px var(--mark); color: var(--ink); font-weight: 700; }
+@media (hover: none) {
+  #timeline .toggles button[aria-pressed="false"] { opacity: .6; }
+}
 .chip { font-weight: 400; background: transparent; box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); }
 .chip.ph, .chip.closed, .chip.off, .chip.nodata, .chip.short, .chip.reschedule, .chip.edited { box-shadow: none; }
 

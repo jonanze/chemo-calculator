@@ -2,7 +2,7 @@ import { plan, toText, labsPhrase, formatDay, fromDay, toDay, label, flagText, b
 import { SG_HOLIDAYS } from './holidays.js';
 import { DEFAULT_SETTINGS, DEFAULT_ENTRY } from './defaults.js';
 import { copyText } from './clip.js';
-import { REGIMENS } from './regimens.js';
+import { ALL_REGIMENS } from './presets.js';
 import { searchRegimens, matchesRegimen, doseLine } from './picker.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -42,23 +42,59 @@ const todayISO = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 // Listed regimen the entry was picked from; its doses show while the entry still matches
-const BY_KEY = new Map(REGIMENS.map((r) => [r.key, r]));
+const BY_KEY = new Map(ALL_REGIMENS.map((r) => [r.key, r]));
 let pickedKey = entry.ref ?? null;
+let visitsOverride = entry.visits ?? null;
+let cycleUnit = entry.cycleUnit === 'w' ? 'w' : 'd';
 
 const el = {
-  name: $('#name'), cycleDays: $('#cycleDays'), days: $('#days'), chemo: $('#chemo'),
-  cycle: $('#cycle'), labTests: $('#labTests'), midLabTests: $('#midLabTests'),
+  name: $('#name'), cycleDays: $('#cycleDays'), days: $('#days'), every: $('#every'), doses: $('#doses'),
+  chemo: $('#chemo'), cycle: $('#cycle'), labTests: $('#labTests'), midLabTests: $('#midLabTests'),
   error: $('#error'), timeline: $('#timeline'), copy: $('#copy'),
+  horizon: $('#horizon'), horizonLabel: $('#horizon-label'), horizonLess: $('#horizon-less'), horizonMore: $('#horizon-more'),
 };
+const tcuOn = $('#tcu-on');
+const tcuLabsOn = $('#tcu-labs-on');
+const doseLabsOn = $('#dose-labs-on');
+const unitButtons = [...document.querySelectorAll('#cycle-unit button')];
 
 // ---------- Inputs ----------
+
+function setCycleUnit(unit, convert = false) {
+  const next = unit === 'w' ? 'w' : 'd';
+  if (convert && next !== cycleUnit && el.cycleDays.value) {
+    const v = Math.max(1, Math.floor(Number(el.cycleDays.value)) || 1);
+    el.cycleDays.value = next === 'w' ? Math.max(1, Math.round(v / 7)) : v * 7;
+  }
+  cycleUnit = next;
+  for (const b of unitButtons) b.setAttribute('aria-pressed', String(b.dataset.unit === cycleUnit));
+}
+
+function setCycleDaysValue(days) {
+  if (cycleUnit === 'w' && days % 7 === 0) {
+    el.cycleDays.value = days / 7;
+  } else {
+    if (cycleUnit === 'w') setCycleUnit('d');
+    el.cycleDays.value = days;
+  }
+}
+
+function cycleDaysInDays() {
+  const v = el.cycleDays.value ? Math.max(1, Math.floor(Number(el.cycleDays.value))) : null;
+  return v ? (cycleUnit === 'w' ? v * 7 : v) : null;
+}
 
 // The regimen entry is remembered between visits; dates and cycle are not.
 function restoreEntry() {
   el.name.value = entry.name;
-  el.cycleDays.value = entry.cycleDays;
+  setCycleUnit(entry.cycleUnit);
+  setCycleDaysValue(entry.cycleDays);
   el.days.value = entry.days;
-  $('#every').value = entry.every;
+  tcuOn.checked = entry.tcu !== false;
+  el.every.value = entry.every || 1;
+  el.doses.value = entry.doses || 4;
+  visitsOverride = entry.visits ?? null;
+  tcuLabsOn.checked = entry.tcuLabs !== false;
   el.labTests.value = entry.labTests;
   el.midLabTests.value = entry.midLabTests || '';
   setLabsAt(entry.labsAt);
@@ -66,15 +102,25 @@ function restoreEntry() {
 
 // Labs before the doses between TCUs can be switched off, leaving labs at the TCU only (Jonan,
 // 16 Oct 2026: Phesgo with a TCU every 4 cycles). Remembered with the entry; back on for a
-// different regimen. An empty pre-dose box uses the TCU tests.
-const doseLabsOn = $('#dose-labs-on');
+// different chemo regimen. An empty pre-dose box uses the TCU tests.
 function setLabsAt(v) { doseLabsOn.checked = v !== 'tcu'; }
 const labsAt = () => (doseLabsOn.checked ? 'dose' : 'tcu');
 
 function saveEntry(input) {
   store.set('cc.entry', {
-    name: el.name.value.trim(), cycleDays: Number(el.cycleDays.value) || DEFAULT_ENTRY.cycleDays,
-    days: el.days.value.trim(), every: input.every, labTests: input.labTests, midLabTests: input.midLabTests, labsAt: input.labsAt, ref: pickedKey,
+    name: el.name.value.trim(),
+    cycleDays: cycleDaysInDays() || DEFAULT_ENTRY.cycleDays,
+    cycleUnit,
+    days: el.days.value.trim(),
+    tcu: tcuOn.checked,
+    every: Math.max(1, Math.floor(Number(el.every.value)) || 1),
+    doses: input.doses,
+    visits: visitsOverride,
+    tcuLabs: tcuLabsOn.checked,
+    labTests: el.labTests.value,
+    midLabTests: el.midLabTests.value,
+    labsAt: input.labsAt,
+    ref: pickedKey,
   });
 }
 
@@ -105,11 +151,11 @@ function renderRefDoses() {
 
 // The entry as typed, without the regimen check (renderRefDoses does that itself)
 function currentEntryRaw() {
-  return { name: el.name.value.trim(), cycleDays: Number(el.cycleDays.value), days: el.days.value.trim() };
+  return { name: el.name.value.trim(), cycleDays: cycleDaysInDays() || 0, days: el.days.value.trim() };
 }
 
 function openPicker(query) {
-  matches = searchRegimens(query, REGIMENS);
+  matches = searchRegimens(query, ALL_REGIMENS);
   active = -1;
   list.innerHTML = '';
   if (!matches.length) return closePicker();
@@ -157,12 +203,26 @@ function setActive(i, scroll = true) {
   } else el.name.removeAttribute('aria-activedescendant');
 }
 
-// Fills name, cycle length and treatment days; TCU every and lab tests stay as they are
-function pickRegimen(r) {
+// Fills name, cycle length and treatment days. Injection/maintenance presets also apply
+// their TCU cadence, horizon and labs defaults; standard regimens restore normal defaults.
+function pickRegimen(r, focusDate = true) {
+  if (!r) return;
   el.name.value = r.name;
-  if (r.cycleDays) el.cycleDays.value = r.cycleDays;
+  if (r.cycleDays) setCycleDaysValue(r.cycleDays);
   el.days.value = r.days;
-  if (r.key !== pickedKey) setLabsAt('dose');
+  if (r.preset) {
+    tcuOn.checked = r.preset.tcu !== false;
+    el.every.value = r.preset.every || 1;
+    el.doses.value = r.preset.doses || 4;
+    visitsOverride = r.preset.visits ?? null;
+    tcuLabsOn.checked = r.preset.tcuLabs !== false;
+    setLabsAt(r.preset.labsAt || 'tcu');
+  } else if (r.key !== pickedKey) {
+    tcuOn.checked = true;
+    visitsOverride = null;
+    tcuLabsOn.checked = true;
+    setLabsAt('dose');
+  }
   pickedKey = r.key;
   closePicker();
   resetPlan();
@@ -171,11 +231,22 @@ function pickRegimen(r) {
   renderRefDoses();
   // Chemoradiation and continuous orals have no cycle length; otherwise the next thing is a date
   if (!r.cycleDays) el.cycleDays.select();
-  else el.chemo.focus();
+  else if (focusDate) el.chemo.focus();
+}
+
+for (const b of unitButtons) {
+  b.addEventListener('click', () => {
+    if (b.dataset.unit === cycleUnit) return;
+    const prev = cycleDaysInDays();
+    setCycleUnit(b.dataset.unit, true);
+    if (cycleDaysInDays() !== prev) resetPlan();
+    saveEntry(readInput());
+    render();
+    renderRefDoses();
+  });
 }
 
 el.name.addEventListener('input', () => {
-  setLabsAt('dose'); // a new regimen starts with labs before every dose
   if (el.name.value.trim().length >= 2) openPicker(el.name.value);
   else closePicker();
 });
@@ -203,18 +274,22 @@ el.name.addEventListener('blur', closePicker);
 // The form as the engine sees it. Reading changes nothing on the page; render() does that.
 function readInput() {
   const num = (x) => (x.value ? Math.max(1, Math.floor(Number(x.value))) : null);
-  const cycleDays = num(el.cycleDays);
+  const cycleDays = cycleDaysInDays();
   const days = parseDays(el.days.value, cycleDays);
   // A date being typed passes through years like 0002; wait for a whole one
   const date = (x) => (x.value >= '2000' ? x.value : '');
+  const tcu = tcuOn.checked;
   return {
     regimen: cycleDays && days ? { name: el.name.value.trim(), cycleDays, days } : null,
     days, // parsed treatment days, or null while the box is invalid
     chemo: date(el.chemo),
-    every: num($('#every')) || 1,
+    every: tcu ? (num(el.every) || 1) : 0,
+    doses: Math.min(24, num(el.doses) || 4),
+    visits: Math.min(6, Math.max(1, visitsOverride ?? settings.visits)),
     tcuOpts,
     labOpts,
-    labTests: el.labTests.value,
+    tcuLabs: tcuLabsOn.checked,
+    labTests: tcu ? el.labTests.value : '',
     midLabTests: el.midLabTests.value,
     labsAt: labsAt(),
     cycle: num(el.cycle),
@@ -409,15 +484,31 @@ function editTests(button, e, input) {
   box.select();
 }
 
+function renderHorizon(input) {
+  const noTcu = input.every === 0;
+  const n = noTcu ? input.doses : input.visits;
+  const max = noTcu ? 24 : 6;
+  el.horizonLabel.textContent = noTcu ? (n === 1 ? '1 dose' : `${n} doses`) : (n === 1 ? '1 TCU' : `${n} TCUs`);
+  el.horizonLess.disabled = n <= 1;
+  el.horizonMore.disabled = n >= max;
+  el.horizon.hidden = false;
+}
+
 function render() {
   const input = readInput();
+  const tcu = tcuOn.checked;
   el.days.classList.toggle('invalid', !input.days);
-  // Pre-dose labs only exist with doses between TCUs: TCU every 2+ cycles, or D8/D15
-  $('#dose-labs-field').hidden = !(input.every > 1 || (input.days && groupConsecutive(input.days).length > 1));
+  el.every.disabled = !tcu;
+  $('#doses-field').hidden = tcu;
+  $('#tcu-labs-field').hidden = !tcu;
+  el.labTests.disabled = !tcuLabsOn.checked;
+  // Pre-dose labs exist with doses without a TCU: TCU off, TCU every 2+ cycles, or D8/D15
+  $('#dose-labs-field').hidden = tcu && !(input.every > 1 || (input.days && groupConsecutive(input.days).length > 1));
   el.midLabTests.disabled = input.labsAt === 'tcu';
   renderInpDays(input.days);
   el.timeline.innerHTML = '';
   el.copy.hidden = true;
+  el.horizon.hidden = true;
   el.error.hidden = true;
   if (!input.regimen || !input.chemo) return;
 
@@ -457,9 +548,12 @@ function render() {
 
     const what = document.createElement('span');
     what.className = 'what';
-    const name = document.createElement('span');
-    renderName(name, label(e, res, input, settings) + (last !== e ? `-${last.shown}` : ''), e, input);
-    what.append(name);
+    const rowLabel = label(e, res, input, settings) + (last !== e ? `-${last.shown}` : '');
+    if (rowLabel) {
+      const name = document.createElement('span');
+      renderName(name, rowLabel, e, input);
+      what.append(name);
+    }
     if (last !== e) {
       const until = document.createElement('span');
       until.className = 'until';
@@ -520,6 +614,7 @@ function render() {
   }
 
   lastText = toText(res, input, settings);
+  renderHorizon(input);
   el.copy.hidden = false;
   fitDates();
 }
@@ -534,6 +629,19 @@ function fitDates() {
   if (w) document.documentElement.style.setProperty('--date-w', `${Math.ceil(w) + 2}px`);
 }
 document.fonts?.ready.then(fitDates);
+
+function stepHorizon(delta) {
+  const input = readInput();
+  if (input.every === 0) {
+    el.doses.value = Math.min(24, Math.max(1, input.doses + delta));
+  } else {
+    visitsOverride = Math.min(6, Math.max(1, input.visits + delta));
+  }
+  saveEntry(readInput());
+  render();
+}
+el.horizonLess.addEventListener('click', () => stepHorizon(-1));
+el.horizonMore.addEventListener('click', () => stepHorizon(1));
 
 el.copy.addEventListener('click', async () => {
   await copyText(lastText);
@@ -552,8 +660,8 @@ function resetPlan() {
 }
 
 $('#inputs').addEventListener('input', (ev) => {
-  // Name and lab tests only change wording; anything else re-plans from scratch
-  if (![el.name, el.labTests, el.midLabTests].includes(ev.target)) resetPlan();
+  // Name, lab tests and dose count keep manual edits; anything structural re-plans from scratch
+  if (![el.name, el.labTests, el.midLabTests, el.doses].includes(ev.target)) resetPlan();
   saveEntry(readInput());
   render();
   renderRefDoses();
@@ -617,7 +725,11 @@ function renderSettings() {
     f.value = settings[f.dataset.key];
     f.onchange = () => {
       settings[f.dataset.key] = 'num' in f.dataset ? Math.max(0, Number(f.value) || 0) : f.value;
-      if (f.dataset.key === 'visits') settings.visits = Math.max(1, settings.visits);
+      if (f.dataset.key === 'visits') {
+        settings.visits = Math.max(1, settings.visits);
+        visitsOverride = null;
+        saveEntry(readInput());
+      }
       changed();
     };
   }

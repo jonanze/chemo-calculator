@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REGIMENS } from '../js/regimens.js';
+import { ALL_REGIMENS } from '../js/presets.js';
+import { DRUGS } from '../js/counsel-data.js';
 import { searchRegimens, matchesRegimen, doseLine as doseLineOf } from '../js/picker.js';
 import { parseDays } from '../js/engine.js';
 
-const names = (q) => searchRegimens(q, REGIMENS).map((r) => r.name);
+const names = (q, list = REGIMENS) => searchRegimens(q, list).map((r) => r.name);
 
 test('every listed regimen has a unique key, valid days and a sane cycle', () => {
   assert.ok(REGIMENS.length > 300);
@@ -65,4 +67,22 @@ test('reference dose lines carry only dose and schedule', async () => {
     assert.deepEqual(Object.keys(r), ['key', 'name', 'tumour', 'setting', 'cycleDays', 'days', 'drugs', 'doses'], r.name);
     assert.doesNotMatch(JSON.stringify(r), /https?:|www\./, r.name);
   }
+});
+
+test('presets and clinical aliases resolve Phesgo, monthly OFS and 3-monthly ADT cleanly', () => {
+  const keys = new Set();
+  for (const r of ALL_REGIMENS) {
+    assert.ok(r.key && !keys.has(r.key), `duplicate key ${r.key}`);
+    keys.add(r.key);
+    assert.ok(parseDays(r.days, r.cycleDays), `${r.name}: invalid days`);
+    for (const drug of r.drugs) assert.ok(DRUGS[drug], `${r.name}: missing counsel drug ${drug}`);
+  }
+  assert.equal(names('phesgo', ALL_REGIMENS)[0], 'Phesgo');
+  assert.ok(names('ofs', ALL_REGIMENS).includes('Monthly OFS'));
+  assert.ok(names('ofs', ALL_REGIMENS).includes('Goserelin 3.6 mg (monthly OFS)'));
+  assert.ok(names('adt', ALL_REGIMENS).includes('3-monthly ADT'));
+  assert.ok(names('adt', ALL_REGIMENS).includes('Goserelin 10.8 mg (3-monthly)'));
+  assert.ok(names('zoladex', ALL_REGIMENS).includes('Goserelin 10.8 mg (3-monthly)'));
+  assert.ok(names('lucrin', ALL_REGIMENS).includes('Leuprorelin 22.5 mg (3-monthly)'));
+  assert.ok(names('decapeptyl', ALL_REGIMENS).includes('Triptorelin 11.25 mg (3-monthly ADT)'));
 });

@@ -215,6 +215,7 @@ export const DRUGS = {
   'trastuzumab emtansine': { name: 'trastuzumab emtansine', cls: 'Anti-HER2 antibody–drug conjugate', common: [T.fatigue, 'thrombocytopenia', T.liver, T.nv, T.neuropathy], serious: [T.hepatotox, T.bleeding], rare: [T.pneumonitis, T.lvef] },
   'tremelimumab': { name: 'tremelimumab', cls: 'Anti-CTLA-4 antibody', ...CTLA4 },
   'trifluridine/tipiracil': { name: 'trifluridine/tipiracil', cls: 'Nucleoside analogue (oral)', ...CHEMO, common: [T.myelo, T.nv, T.fatigue, T.diarrhoea, T.appetite] },
+  'triptorelin': { name: 'triptorelin', cls: 'GnRH agonist', ...ADT, rare: [...ADT.rare, 'tumour flare on starting'] },
   'vinblastine': { name: 'vinblastine', cls: 'Vinca alkaloid', ...CHEMO, common: [T.myelo, T.constipation, T.neuropathy, T.fatigue], rare: [T.extravasation] },
   'vincristine': { name: 'vincristine', cls: 'Vinca alkaloid', common: [T.neuropathy, T.constipation, 'jaw pain'], serious: ['paralytic ileus', T.extravasation], rare: ['hyponatraemia from SIADH'] },
   'vinorelbine': { name: 'vinorelbine', cls: 'Vinca alkaloid', ...CHEMO, common: [T.myelo, T.constipation, T.fatigue, T.neuropathy], rare: [T.extravasation, 'paralytic ileus'] },
