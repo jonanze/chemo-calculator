@@ -111,7 +111,7 @@ function tier(p) {
     toggle(i.key);
   });
   for (const x of tierPieces(p)) out.push(typeof x === 'string' ? x : item(x));
-  if (!out.length) out.push(el('span', 'cn-lead off', p.lead.replace(/, $|\s$/, '.')));
+  if (!out.length) out.push(el('span', 'cn-lead off', p.lead.replace(/[:,\s]+$/, '.')));
   for (const i of p.items.filter((x) => !x.on)) out.push(' ', item(i));
   const add = el('input', 'cn-add');
   add.type = 'text';
@@ -150,7 +150,7 @@ function render() {
   words();
 }
 
-const NON_CYTOTOXIC = new Set(['GnRH agonist', 'GnRH antagonist', 'Oestrogen receptor degrader', 'Anti-RANKL antibody', 'Bisphosphonate']);
+const NON_CYTOTOXIC = new Set(['GnRH agonist', 'GnRH antagonist', 'Aromatase inhibitor', 'SERM', 'Oestrogen receptor degrader', 'Anti-RANKL antibody', 'Bisphosphonate']);
 
 function pick(r) {
   drugs = [...new Set(r.drugs)].filter((k) => DRUGS[k]);
